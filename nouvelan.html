@@ -48,7 +48,8 @@ input,textarea,select{width:100%;padding:12px 14px;border:0;border-radius:10px;b
 @keyframes in{from{opacity:0;transform:translateY(24px)}}
 .cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:20px;align-items:start}
 .cats section{background:#0006;border-radius:16px;padding:20px 22px}
-.cats h3{margin:0 0 12px;font:400 clamp(20px,1.8vw,30px)/1.1 "Bowlby One",Rubik,sans-serif}
+.cats small{display:block;margin-bottom:14px;font-size:16px;color:var(--soft)}
+.cats h3{margin:0 0 4px;font:400 clamp(20px,1.8vw,30px)/1.1 "Bowlby One",Rubik,sans-serif}
 .cats ol{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px}
 .cats li,.cats p{display:flex;justify-content:space-between;gap:14px}
 .cats li{padding:8px 14px;border-radius:10px;background:#d8344e;font-weight:800;font-size:19px}
@@ -2393,37 +2394,39 @@ var qrcode = function() {
 <script>
 {
 // ---------- Contenu modifiable ----------
+// Les 3 grandes catégories des résultats ; le chiffre à la fin de chaque manche dit dans laquelle elle compte (0, 1 ou 2).
+const CATS = ["Le loup très méchant", "Le gros biz gentil", "Le glucide"];
 const ROUNDS = [
  ["Les dossiers du groupe", `Qui est le plus gros mytho ?
 Qui est le plus drôle sans même le vouloir ?
 Qui est le plus susceptible de finir en garde à vue ?
 Qui est le plus gros charo ?
 Qui a le plus de dossiers compromettants sur son téléphone ?
-# Qui est le plus susceptible de se faire virer d'une boîte de nuit ?`],
+# Qui est le plus susceptible de se faire virer d'une boîte de nuit ?`, 0],
  ["Amour et relations", `Qui est le plus susceptible de retourner avec son ex ?
 Qui pourrait tomber amoureux après une seule soirée ?
 Qui est le plus susceptible de tromper son partenaire pour une célébrité ?
 Qui pourrait se marier complètement bourré à Las Vegas ?
 Qui est le plus susceptible de finir célibataire à 40 ans ?
-# Qui a le plus de chances de se faire recaler en boîte ?`],
+# Qui a le plus de chances de se faire recaler en boîte ?`, 1],
  ["Soirées et catastrophes", `Qui est le plus susceptible de vomir avant minuit ?
 Qui pourrait disparaître pendant une soirée et revenir trois heures après comme si de rien n'était ?
 Qui pourrait se réveiller dans un endroit totalement inconnu ?
 Qui est le plus susceptible de faire un strip-tease complètement bourré ?
 Qui pourrait embrasser la mauvaise personne à minuit ?
-# Qui est le plus susceptible de perdre son téléphone ce soir ?`],
+# Qui est le plus susceptible de perdre son téléphone ce soir ?`, 2],
  ["Les vérités qui dérangent", `Qui serait le premier éliminé dans Koh-Lanta ?
 Qui est le plus susceptible de rejoindre une secte ?
 Qui pourrait devenir célèbre pour une raison complètement ridicule ?
 Qui survivrait le moins longtemps dans une apocalypse zombie ?
 Qui serait capable de vendre ses potes pour 10 000 € ?
-# Qui a le plus de chances de devenir millionnaire ?`],
+# Qui a le plus de chances de devenir millionnaire ?`, 0],
  ["Les Awards ultimes", `Qui est le plus beau du groupe ?
 Qui a le plus gros ego ?
 Qui est le plus gros boulet du groupe ?
 Qui est le personnage principal du groupe ?
 Qui est le plus susceptible de faire une énorme connerie en 2027 ?
-# Qui est le plus susceptible de devenir président de la République ?`]
+# Qui est le plus susceptible de devenir président de la République ?`, 2]
 ];
 const POINTS = {1:[1], 3:[5,3,1], 5:[10,7,5,3,1]};
 const BROKERS = window.TEST_BROKERS || ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"];
@@ -2470,7 +2473,7 @@ async function link(room, key, listen, onMsg){
 // ================= Écran TV =================
 function setup(){
   const old = mem.get("aw-host"), saved = mem.get("aw-set") || {};
-  const rounds = saved.rounds || ROUNDS;
+  const rounds = (saved.rounds || ROUNDS).map((r,i) => [r[0], r[1], r[2] ?? (ROUNDS[i] ? ROUNDS[i][2] : 2)]);
   app.innerHTML = `<div class="setup">
     <h1>Les Awards 2026</h1>
     <p>Cette page va sur la télé. Les joueurs scannent un QR code et votent sur leur téléphone.</p>
@@ -2485,16 +2488,16 @@ function setup(){
       <label>Voter pour soi<select id="self"><option value="0">Interdit</option><option value="1">Autorisé</option></select></label>
     </div>
     <p>Une question par ligne. Une ligne qui commence par # est mise de côté.</p>
-    ${rounds.map((r,i) => `<label>Manche ${i+1}<input id="t${i}" value="${esc(r[0])}"><textarea id="q${i}" aria-label="Questions de la manche ${i+1}">${esc(r[1])}</textarea></label>`).join("")}
+    ${rounds.map((r,i) => `<label>Manche ${i+1}<input id="t${i}" value="${esc(r[0])}"><textarea id="q${i}" rows="${r[1].split("\n").length + 1}" aria-label="Questions de la manche ${i+1}">${esc(r[1])}</textarea></label><label>Dans les résultats, la manche ${i+1} compte pour<select id="c${i}">${CATS.map((c,k) => `<option value="${k}"${k === r[2] ? " selected" : ""}>${c}</option>`).join("")}</select></label>`).join("")}
     <button class="alt" id="reset">Remettre les questions d'origine</button>
   </div>`;
   $("#top").value = saved.top || 5; $("#sec").value = saved.sec || 60; $("#self").value = saved.self || 0;
-  const read = () => ({top:+$("#top").value, sec:+$("#sec").value, self:+$("#self").value, rounds:rounds.map((_,i) => [$("#t"+i).value.trim() || "Manche " + (i+1), $("#q"+i).value])});
+  const read = () => ({top:+$("#top").value, sec:+$("#sec").value, self:+$("#self").value, rounds:rounds.map((_,i) => [$("#t"+i).value.trim() || "Manche " + (i+1), $("#q"+i).value, +$("#c"+i).value])});
   app.firstChild.oninput = () => mem.set("aw-set", read());
   $("#reset").onclick = () => { mem.set("aw-set", {...read(), rounds:ROUNDS}); setup(); };
   $("#go").onclick = () => {
     const s = read(), qs = [];
-    s.rounds.forEach(([t, txt], r) => txt.split("\n").map(x => x.trim()).filter(x => x && x[0] !== "#").forEach(x => qs.push({r, t, x})));
+    s.rounds.forEach(([t, txt, c], r) => txt.split("\n").map(x => x.trim()).filter(x => x && x[0] !== "#").forEach(x => qs.push({r, t, x, c})));
     if (!qs.length) return;
     host({room:rnd(9), key:rnd(16), top:s.top, sec:s.sec, self:s.self, qs, players:[], votes:{}, results:{}, q:-1, phase:"lobby", end:0});
   };
@@ -2544,12 +2547,13 @@ async function host(g){
     return `<div class="res">${list.map(([id,p],i) => `<div class="${p === m && p ? "win" : ""}" style="animation-delay:${(list.length-1-i)*.55}s"><i style="width:${m ? p/m*100 : 0}%"></i><b>${esc(name(id))}</b><em>${pl(p, unit)}</em></div>`).join("")}</div>`; };
   const foot = (main, extra = "") => `<footer>${extra}<button class="alt" id="full">Plein écran</button>${main ? `<button class="main" id="next">${main}</button>` : ""}</footer>`;
 
-  // Palmarès : une carte par manche, avec le classement de la catégorie puis le gagnant de chaque question.
-  const cat = r => {
+  // Palmarès : une carte par grande catégorie, avec le classement de la catégorie puis le gagnant de chaque question.
+  const big = q => q.c ?? (ROUNDS[q.r] ? ROUNDS[q.r][2] : 2);
+  const cat = (title, c) => {
     const t = {}, qs = [];
-    g.qs.forEach((q,i) => { const x = g.results[i]; if (q.r !== r || !x || !sorted(x).length) return; qs.push([q, x]); for (const k in x) t[k] = (t[k] || 0) + x[k]; });
+    g.qs.forEach((q,i) => { const x = g.results[i]; if (big(q) !== c || !x || !sorted(x).length) return; qs.push([q, x]); for (const k in x) t[k] = (t[k] || 0) + x[k]; });
     const l = sorted(t); if (!l.length) return "";
-    return `<section><h3>${esc(qs[0][0].t)}</h3><ol>${l.slice(0,5).map(e => `<li class="${e[1] === l[0][1] ? "top" : ""}"><span>${l.findIndex(x => x[1] === e[1]) + 1}. ${esc(name(e[0]))}</span><b>${pl(e[1],"pt")}</b></li>`).join("")}</ol>${qs.map(([q,x]) => `<p><span>${esc(q.x)}</span><b>${esc(winners(x).join(", "))}</b></p>`).join("")}</section>`;
+    return `<section><h3>${title}</h3><small>${[...new Set(qs.map(([q]) => q.t))].map(esc).join(" + ")}</small><ol>${l.slice(0,5).map(e => `<li class="${e[1] === l[0][1] ? "top" : ""}"><span>${l.findIndex(x => x[1] === e[1]) + 1}. ${esc(name(e[0]))}</span><b>${pl(e[1],"pt")}</b></li>`).join("")}</ol>${qs.map(([q,x]) => `<p><span>${esc(q.x)}</span><b>${esc(winners(x).join(", "))}</b></p>`).join("")}</section>`;
   };
 
   function draw(){
@@ -2571,7 +2575,7 @@ async function host(g){
       h = `<main><p class="sub">Après la manche ${roundsUsed.indexOf(q.r)+1}</p><h1 style="font-size:clamp(28px,4vw,68px)">Classement général</h1>${bars(totals(), "pt")}</main>` + foot("Manche suivante");
     } else {
       const t = totals(), w = t.length ? t.filter(e => e[1] === t[0][1]).map(e => name(e[0])) : [];
-      h = `<main style="justify-content:flex-start"><p class="sub">${w.length > 1 ? "Les grands gagnants 2026" : "Le grand gagnant 2026"}</p><h1>${esc(w.join(" et "))}</h1>${bars(t, "pt")}<h2 style="font-size:clamp(24px,2.6vw,42px)">Le palmarès par catégorie</h2><div class="cats">${roundsUsed.map(cat).join("")}</div></main>`
+      h = `<main style="justify-content:flex-start"><p class="sub">${w.length > 1 ? "Les grands gagnants 2026" : "Le grand gagnant 2026"}</p><h1>${esc(w.join(" et "))}</h1>${bars(t, "pt")}<h2 style="font-size:clamp(24px,2.6vw,42px)">Le palmarès par catégorie</h2><div class="cats">${CATS.map(cat).join("")}</div></main>`
         + foot("", `<button class="alt" id="quit">Nouvelle partie</button>`);
     }
     app.innerHTML = `<div class="tv">${h}</div>`;
