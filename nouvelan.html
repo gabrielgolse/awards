@@ -46,9 +46,16 @@ input,textarea,select{width:100%;padding:12px 14px;border:0;border-radius:10px;b
 .res b,.res em{position:relative;font-style:normal}
 .res .win{background:var(--soft)}
 @keyframes in{from{opacity:0;transform:translateY(24px)}}
-.pal{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:6px 28px}
-.pal p{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #fff3}
-.pal b{color:var(--gold);text-align:right}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:20px;align-items:start}
+.cats section{background:#0006;border-radius:16px;padding:20px 22px}
+.cats h3{margin:0 0 12px;font:400 clamp(20px,1.8vw,30px)/1.1 "Bowlby One",Rubik,sans-serif}
+.cats ol{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px}
+.cats li,.cats p{display:flex;justify-content:space-between;gap:14px}
+.cats li{padding:8px 14px;border-radius:10px;background:#d8344e;font-weight:800;font-size:19px}
+.cats li.top{background:var(--gold);color:var(--ink);font-size:23px}
+.cats li b{flex:none}
+.cats p{padding:7px 0;border-top:1px solid #fff3}
+.cats p b{flex:none;max-width:45%;color:var(--gold);text-align:right}
 .setup{max-width:900px;margin:auto;padding:32px 18px 60px;display:grid;gap:20px}
 .setup h1{font-size:clamp(36px,8vw,72px)}
 .setup label{display:grid;gap:6px;font-weight:600}
@@ -2537,6 +2544,14 @@ async function host(g){
     return `<div class="res">${list.map(([id,p],i) => `<div class="${p === m && p ? "win" : ""}" style="animation-delay:${(list.length-1-i)*.55}s"><i style="width:${m ? p/m*100 : 0}%"></i><b>${esc(name(id))}</b><em>${pl(p, unit)}</em></div>`).join("")}</div>`; };
   const foot = (main, extra = "") => `<footer>${extra}<button class="alt" id="full">Plein écran</button>${main ? `<button class="main" id="next">${main}</button>` : ""}</footer>`;
 
+  // Palmarès : une carte par manche, avec le classement de la catégorie puis le gagnant de chaque question.
+  const cat = r => {
+    const t = {}, qs = [];
+    g.qs.forEach((q,i) => { const x = g.results[i]; if (q.r !== r || !x || !sorted(x).length) return; qs.push([q, x]); for (const k in x) t[k] = (t[k] || 0) + x[k]; });
+    const l = sorted(t); if (!l.length) return "";
+    return `<section><h3>${esc(qs[0][0].t)}</h3><ol>${l.slice(0,5).map(e => `<li class="${e[1] === l[0][1] ? "top" : ""}"><span>${l.findIndex(x => x[1] === e[1]) + 1}. ${esc(name(e[0]))}</span><b>${pl(e[1],"pt")}</b></li>`).join("")}</ol>${qs.map(([q,x]) => `<p><span>${esc(q.x)}</span><b>${esc(winners(x).join(", "))}</b></p>`).join("")}</section>`;
+  };
+
   function draw(){
     const q = cur(); let h = "";
     if (g.phase === "lobby") {
@@ -2556,7 +2571,7 @@ async function host(g){
       h = `<main><p class="sub">Après la manche ${roundsUsed.indexOf(q.r)+1}</p><h1 style="font-size:clamp(28px,4vw,68px)">Classement général</h1>${bars(totals(), "pt")}</main>` + foot("Manche suivante");
     } else {
       const t = totals(), w = t.length ? t.filter(e => e[1] === t[0][1]).map(e => name(e[0])) : [];
-      h = `<main style="justify-content:flex-start"><p class="sub">${w.length > 1 ? "Les grands gagnants 2026" : "Le grand gagnant 2026"}</p><h1>${esc(w.join(" et "))}</h1>${bars(t, "pt")}<h2 style="font-size:clamp(24px,2.6vw,42px)">Le palmarès</h2><div class="pal">${g.qs.map((q,i) => { const r = g.results[i]; return r && Object.keys(r).length ? `<p><span>${esc(q.x)}</span><b>${esc(winners(r).join(", "))}</b></p>` : ""; }).join("")}</div></main>`
+      h = `<main style="justify-content:flex-start"><p class="sub">${w.length > 1 ? "Les grands gagnants 2026" : "Le grand gagnant 2026"}</p><h1>${esc(w.join(" et "))}</h1>${bars(t, "pt")}<h2 style="font-size:clamp(24px,2.6vw,42px)">Le palmarès par catégorie</h2><div class="cats">${roundsUsed.map(cat).join("")}</div></main>`
         + foot("", `<button class="alt" id="quit">Nouvelle partie</button>`);
     }
     app.innerHTML = `<div class="tv">${h}</div>`;
