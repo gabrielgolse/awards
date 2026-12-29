@@ -2511,13 +2511,14 @@ async function host(g){
   const cur = () => g.qs[g.q];
   const roundsUsed = [...new Set(g.qs.map(q => q.r))];
   const left = () => Math.max(0, Math.ceil((g.end - Date.now()) / 1000));
-  const need = () => Math.min(g.top, g.players.length - (g.self ? 0 : 1));
+  const solo = () => g.self || g.players.length < 2 ? 1 : 0; // seul en jeu, on vote pour soi
+  const need = () => Math.min(g.top, g.players.length - (solo() ? 0 : 1));
   const sorted = o => Object.entries(o).filter(e => g.players.some(p => p.id === e[0])).sort((a,b) => b[1] - a[1]);
   const totals = () => { const t = {}; g.players.forEach(p => t[p.id] = 0); Object.values(g.results).forEach(r => { for (const k in r) t[k] = (t[k] || 0) + r[k]; }); return sorted(t); };
   const winners = r => { const s = sorted(r); return s.filter(e => e[1] === s[0][1]).map(e => name(e[0])); };
   const push = () => {
     const q = cur();
-    send("state", {seq:++seq, ph:g.phase, q:g.q, n:g.qs.length, t:q && q.t, x:q && q.x, left:left(), need:need(), self:g.self,
+    send("state", {seq:++seq, ph:g.phase, q:g.q, n:g.qs.length, t:q && q.t, x:q && q.x, left:left(), need:need(), self:solo(),
       pl:g.players.map(p => [p.id, p.n]), v:Object.keys(g.votes),
       res:g.phase === "reveal" ? sorted(g.results[g.q] || {}).slice(0,5).map(e => [e[0], e[1]]) : g.phase === "ranking" || g.phase === "final" ? totals() : null});
   };
@@ -2531,7 +2532,7 @@ async function host(g){
   };
   const ask = i => { g.q = i; g.votes = {}; delete g.results[i]; g.end = Date.now() + g.sec * 1000; go("vote"); };
   const next = () => {
-    if (g.phase === "lobby") { if (g.players.length < 3) return; g.q = 0; return go("round"); }
+    if (g.phase === "lobby") { if (!g.players.length) return; g.q = 0; return go("round"); }
     if (g.phase === "round") return ask(g.q);
     if (g.phase === "vote") { score(); return go("reveal"); }
     const n = g.qs[g.q + 1];
@@ -2592,8 +2593,8 @@ async function host(g){
     if (g.phase === "lobby") {
       $("#names").innerHTML = g.players.map(p => `<button data-id="${esc(p.id)}" title="Cliquer pour retirer">${esc(p.n)}</button>`).join("") || `<span class="wait">En attente des joueurs…</span>`;
       $("#names").onclick = e => { const id = e.target.dataset.id; if (id) { g.players = g.players.filter(p => p.id !== id); (g.out = g.out || []).push(id); save(); live(); } };
-      $("#next").disabled = g.players.length < 3;
-      $("#next").textContent = g.players.length < 3 ? "Il faut 3 joueurs minimum" : `Lancer à ${g.players.length}`;
+      $("#next").disabled = !g.players.length;
+      $("#next").textContent = !g.players.length ? "En attente d'un joueur" : `Lancer à ${g.players.length}`;
     }
     if (g.phase === "vote") {
       const n = Object.keys(g.votes).length;
@@ -2613,7 +2614,7 @@ async function host(g){
       g.players.push(p = {id:m.id, n}); ch = true;
     }
     if (g.phase === "vote" && m.q === g.q && Array.isArray(m.v)) {
-      const v = [...new Set(m.v)].filter(id => g.players.some(p => p.id === id) && (g.self || id !== m.id)).slice(0, g.top);
+      const v = [...new Set(m.v)].filter(id => g.players.some(p => p.id === id) && (solo() || id !== m.id)).slice(0, g.top);
       if (v.length && JSON.stringify(v) !== JSON.stringify(g.votes[m.id])) { g.votes[m.id] = v; ch = true; }
     }
     if (ch) { save(); live(); }
