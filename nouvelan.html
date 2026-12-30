@@ -65,6 +65,18 @@ input,textarea,select{width:100%;padding:12px 14px;border:0;border-radius:10px;b
 .warn{background:var(--gold);color:var(--ink);padding:14px 16px;border-radius:12px;font-weight:600}
 @media(max-width:700px){.lobby{grid-template-columns:minmax(0,1fr)}.qr{width:min(70vw,300px)}}
 
+.wheel{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(24px,5vw,90px);align-items:center}
+.disc{position:relative;width:min(46vw,74vh)}
+.disc svg{display:block;width:100%;height:auto;overflow:visible}
+.disc .rot{transform-origin:0 0;transition:transform 6s cubic-bezier(.12,.75,.1,1)}
+.disc::before{content:"";position:absolute;z-index:1;left:50%;top:-3%;transform:translateX(-50%);border:clamp(12px,1.6vw,26px) solid transparent;border-top:clamp(26px,3.4vw,54px) solid var(--paper);border-bottom:0}
+.gage{background:var(--gold);color:var(--ink);border-radius:16px;padding:clamp(16px,2vw,32px);font-weight:800;font-size:clamp(24px,3.2vw,56px);line-height:1.15;animation:in .5s both}
+.wheel .side{display:grid;gap:clamp(14px,1.8vw,28px);justify-items:start}
+.recap{display:grid;gap:16px}
+.recap>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:20px;align-items:center;background:#0006;border-radius:16px;padding:clamp(16px,1.8vw,28px)}
+.recap h2{font-size:clamp(22px,2.6vw,44px)}
+@media(max-width:700px){.wheel,.recap>div{grid-template-columns:minmax(0,1fr)}.disc{width:min(84vw,420px);margin:auto}}
+
 /* Téléphone */
 .ph{max-width:520px;min-height:100vh;min-height:100dvh;margin:auto;padding:22px 16px 110px;display:flex;flex-direction:column;gap:16px}
 .ph h1{font-size:28px}
@@ -2428,6 +2440,31 @@ Qui est le personnage principal du groupe ?
 Qui est le plus susceptible de faire une énorme connerie en 2027 ?
 # Qui est le plus susceptible de devenir président de la République ?`, 2]
 ];
+// Une roue par grande catégorie, un gage par ligne. 🥃 = gage avec alcool : une même personne n'en reçoit qu'un seul dans la soirée.
+const GAGES = [`🥃 2 shooters d'affilée
+Une bande de cire sur la jambe
+Lis à voix haute ton dernier message à ton ex
+🥃 Cul-sec de ton verre
+Le groupe écrit ta story, elle reste 1 heure
+Une cuillère de moutarde cul-sec
+Tu fais tout le ménage demain
+Téléphone confisqué pendant 1 heure`,
+`🥃 Cul-sec avec la personne de ton choix
+Déclaration d'amour à genoux à ton voisin de droite
+Slow d'une minute avec le dernier du classement
+🥃 Distribue 4 shooters, un seul par personne
+Un compliment sincère à chaque joueur
+Tu chantes une chanson d'amour en entier
+Tu prépares le petit-déj de tout le monde
+Massage des épaules pour le voisin de gauche`,
+`🥃 1 shooter préparé par le groupe
+Lap dance à une chaise pendant 1 minute
+Le groupe te maquille
+🥃 Cul-sec sans les mains
+Fringues à l'envers jusqu'à la fin de la soirée
+Serveur officiel du groupe pendant 1 heure
+Danse au milieu, sans musique, 1 minute
+Tu parles avec un accent pendant 30 minutes`];
 const POINTS = {1:[1], 3:[5,3,1], 5:[10,7,5,3,1]};
 const BROKERS = window.TEST_BROKERS || ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"];
 // ----------------------------------------
@@ -2474,13 +2511,14 @@ async function link(room, key, listen, onMsg){
 function setup(){
   const old = mem.get("aw-host"), saved = mem.get("aw-set") || {};
   const rounds = (saved.rounds || ROUNDS).map((r,i) => [r[0], r[1], r[2] ?? (ROUNDS[i] ? ROUNDS[i][2] : 2)]);
+  const gages = saved.gages || GAGES;
   app.innerHTML = `<div class="setup">
     <h1>Les Awards 2026</h1>
     <p>Cette page va sur la télé. Les joueurs scannent un QR code et votent sur leur téléphone.</p>
     ${location.protocol === "file:" ? `<p class="warn">Cette page est ouverte depuis un fichier : les téléphones ne pourront pas la rejoindre. Mets-la d'abord en ligne, puis ouvre son adresse https ici.</p>` : ""}
     <div style="display:flex;flex-wrap:wrap;gap:12px">
       <button id="go">Créer la partie</button>
-      ${old && old.phase !== "final" ? `<button class="alt" id="resume">Reprendre la partie en cours</button>` : ""}
+      ${old && old.players.length ? `<button class="alt" id="resume">Reprendre la dernière partie</button>` : ""}
     </div>
     <div class="opts">
       <label>Chacun classe<select id="top"><option value="5">5 personnes (10, 7, 5, 3, 1 pts)</option><option value="3">3 personnes (5, 3, 1 pts)</option><option value="1">1 personne (1 pt)</option></select></label>
@@ -2489,17 +2527,20 @@ function setup(){
     </div>
     <p>Une question par ligne. Une ligne qui commence par # est mise de côté.</p>
     ${rounds.map((r,i) => `<label>Manche ${i+1}<input id="t${i}" value="${esc(r[0])}"><textarea id="q${i}" rows="${r[1].split("\n").length + 1}" aria-label="Questions de la manche ${i+1}">${esc(r[1])}</textarea></label><label>Dans les résultats, la manche ${i+1} compte pour<select id="c${i}">${CATS.map((c,k) => `<option value="${k}"${k === r[2] ? " selected" : ""}>${c}</option>`).join("")}</select></label>`).join("")}
-    <button class="alt" id="reset">Remettre les questions d'origine</button>
+    <h2>Les roues des gages</h2>
+    <p>À la fin, le premier de chaque catégorie tourne sa roue. Un gage par ligne. Mets 🥃 devant un gage avec alcool : une même personne n'en reçoit qu'un seul.</p>
+    ${gages.map((t,k) => `<label>${CATS[k]}<textarea id="g${k}" rows="9">${esc(t)}</textarea></label>`).join("")}
+    <button class="alt" id="reset">Remettre les questions et gages d'origine</button>
   </div>`;
   $("#top").value = saved.top || 5; $("#sec").value = saved.sec || 60; $("#self").value = saved.self || 0;
-  const read = () => ({top:+$("#top").value, sec:+$("#sec").value, self:+$("#self").value, rounds:rounds.map((_,i) => [$("#t"+i).value.trim() || "Manche " + (i+1), $("#q"+i).value, +$("#c"+i).value])});
+  const read = () => ({top:+$("#top").value, sec:+$("#sec").value, self:+$("#self").value, rounds:rounds.map((_,i) => [$("#t"+i).value.trim() || "Manche " + (i+1), $("#q"+i).value, +$("#c"+i).value]), gages:gages.map((_,k) => $("#g"+k).value)});
   app.firstChild.oninput = () => mem.set("aw-set", read());
-  $("#reset").onclick = () => { mem.set("aw-set", {...read(), rounds:ROUNDS}); setup(); };
+  $("#reset").onclick = () => { mem.set("aw-set", {...read(), rounds:ROUNDS, gages:GAGES}); setup(); };
   $("#go").onclick = () => {
     const s = read(), qs = [];
     s.rounds.forEach(([t, txt, c], r) => txt.split("\n").map(x => x.trim()).filter(x => x && x[0] !== "#").forEach(x => qs.push({r, t, x, c})));
     if (!qs.length) return;
-    host({room:rnd(9), key:rnd(16), top:s.top, sec:s.sec, self:s.self, qs, players:[], votes:{}, results:{}, q:-1, phase:"lobby", end:0});
+    host({room:rnd(9), key:rnd(16), top:s.top, sec:s.sec, self:s.self, gages:s.gages, qs, players:[], votes:{}, results:{}, q:-1, phase:"lobby", end:0});
   };
   if ($("#resume")) $("#resume").onclick = () => host(old);
 }
@@ -2507,6 +2548,7 @@ function setup(){
 async function host(g){
   const url = location.href.split("#")[0] + "#" + g.room + "." + g.key;
   let send = () => {}, seq = Date.now();
+  g.spins = g.spins || {};
   const name = id => (g.players.find(p => p.id === id) || {n:"?"}).n;
   const cur = () => g.qs[g.q];
   const roundsUsed = [...new Set(g.qs.map(q => q.r))];
@@ -2516,11 +2558,40 @@ async function host(g){
   const sorted = o => Object.entries(o).filter(e => g.players.some(p => p.id === e[0])).sort((a,b) => b[1] - a[1]);
   const totals = () => { const t = {}; g.players.forEach(p => t[p.id] = 0); Object.values(g.results).forEach(r => { for (const k in r) t[k] = (t[k] || 0) + r[k]; }); return sorted(t); };
   const winners = r => { const s = sorted(r); return s.filter(e => e[1] === s[0][1]).map(e => name(e[0])); };
+  const big = q => q.c ?? (ROUNDS[q.r] ? ROUNDS[q.r][2] : 2);
+  const bigTotals = c => { const t = {}; g.qs.forEach((q,i) => { const x = g.results[i]; if (big(q) === c && x) for (const k in x) t[k] = (t[k] || 0) + x[k]; }); return sorted(t); };
+  const firsts = c => { const l = bigTotals(c); return l.filter(e => e[1] === l[0][1]).map(e => e[0]); };
+  const lines = c => ((g.gages || GAGES)[c] || "").split("\n").map(x => x.trim()).filter(x => x && x[0] !== "#");
+  const wheels = () => CATS.map((_,c) => c).filter(c => firsts(c).length && lines(c).length);
+  const isAlc = t => t.startsWith("🥃");
+  let spinning = false;
+  const spin = c => {
+    if (spinning) return; spinning = true;
+    const all = lines(c), who = firsts(c), n = all.length;
+    const had = Object.entries(g.spins).some(([k,v]) => +k !== c && isAlc(v.t) && v.who.some(id => who.includes(id)));
+    let ok = all.map((_,i) => i); if (had && all.some(t => !isAlc(t))) ok = ok.filter(i => !isAlc(all[i]));
+    const i = ok[Math.floor(Math.random() * ok.length)], step = 360 / n;
+    const a = 360 * 7 - (i + .5) * step + (Math.random() - .5) * step * .7;
+    $(".rot").style.transform = `rotate(${a}deg)`;
+    $("#spin").disabled = true; $("#spin").textContent = "Ça tourne…"; if ($("#next")) $("#next").disabled = true;
+    setTimeout(() => { spinning = false; g.spins[c] = {t:all[i], who, a:a % 360}; save(); draw(); }, 6200);
+  };
+  const wrap = t => { const o = [""]; t.split(" ").forEach(w => { const l = o.length - 1; if (o[l] && (o[l] + " " + w).length > 19) o.push(w); else o[l] = (o[l] + " " + w).trim(); }); return o; };
+  const disc = c => {
+    const l = lines(c), n = l.length, st = 2 * Math.PI / n, pt = a => `${200 * Math.sin(a)},${-200 * Math.cos(a)}`;
+    const col = [["#ffc94a","#2b050d"],["#d8344e","#fff"],["#fff3ea","#2b050d"],["#2b050d","#fff3ea"]];
+    const fs = n > 10 ? 9 : 13;
+    return `<div class="disc"><svg viewBox="-206 -206 412 412" aria-hidden="true"><g class="rot" style="transform:rotate(${g.spins[c] ? g.spins[c].a : 0}deg)"><circle r="205" fill="#ffc94a"/>${l.map((t,i) => {
+      const [bg, fg] = col[i === n - 1 && n % 4 === 1 ? 1 : i % 4], w = wrap(t);
+      return (n === 1 ? `<circle r="200" fill="${bg}"/>` : `<path d="M0,0L${pt(i*st)}A200,200 0 ${st > Math.PI ? 1 : 0} 1 ${pt((i+1)*st)}Z" fill="${bg}"/>`)
+        + `<g transform="rotate(${(i+.5)*360/n - 90})"><text fill="${fg}" font-size="${fs}" font-weight="700" text-anchor="end">${w.map((x,k) => `<tspan x="190" y="${(k - (w.length-1)/2) * fs * 1.12 + fs * .35}">${esc(x)}</tspan>`).join("")}</text></g>`; }).join("")}<circle r="26" fill="#fff3ea"/></g></svg></div>`;
+  };
   const push = () => {
     const q = cur();
     send("state", {seq:++seq, ph:g.phase, q:g.q, n:g.qs.length, t:q && q.t, x:q && q.x, left:left(), need:need(), self:solo(),
       pl:g.players.map(p => [p.id, p.n]), v:Object.keys(g.votes),
-      res:g.phase === "reveal" ? sorted(g.results[g.q] || {}).slice(0,5).map(e => [e[0], e[1]]) : g.phase === "ranking" || g.phase === "final" ? totals() : null});
+      res:g.phase === "reveal" ? sorted(g.results[g.q] || {}).slice(0,5).map(e => [e[0], e[1]]) : g.phase === "ranking" || g.phase === "final" ? totals() : null,
+      w:g.phase === "wheel" ? Object.entries(g.spins).map(([c,v]) => [v.who, CATS[c], v.t]) : null});
   };
   const save = () => { mem.set("aw-host", g); push(); };
   const go = ph => { g.phase = ph; save(); draw(); };
@@ -2542,6 +2613,13 @@ async function host(g){
       return ask(g.q + 1);
     }
     if (g.phase === "ranking") { g.q++; return go("round"); }
+    const ws = wheels();
+    if (g.phase === "final") { if (!ws.length) return; g.w = 0; return go("wheel"); }
+    if (g.phase === "wheel" && g.w < ws.length) {
+      if (spinning) return;
+      if (!g.spins[ws[g.w]]) return spin(ws[g.w]);
+      g.w++; go("wheel");
+    }
   };
 
   const bars = (list, unit) => { const m = list[0] ? list[0][1] : 1;
@@ -2549,11 +2627,10 @@ async function host(g){
   const foot = (main, extra = "") => `<footer>${extra}<button class="alt" id="full">Plein écran</button>${main ? `<button class="main" id="next">${main}</button>` : ""}</footer>`;
 
   // Palmarès : une carte par grande catégorie, avec le classement de la catégorie puis le gagnant de chaque question.
-  const big = q => q.c ?? (ROUNDS[q.r] ? ROUNDS[q.r][2] : 2);
   const cat = (title, c) => {
-    const t = {}, qs = [];
-    g.qs.forEach((q,i) => { const x = g.results[i]; if (big(q) !== c || !x || !sorted(x).length) return; qs.push([q, x]); for (const k in x) t[k] = (t[k] || 0) + x[k]; });
-    const l = sorted(t); if (!l.length) return "";
+    const qs = [];
+    g.qs.forEach((q,i) => { const x = g.results[i]; if (big(q) !== c || !x || !sorted(x).length) return; qs.push([q, x]); });
+    const l = bigTotals(c); if (!l.length) return "";
     return `<section><h3>${title}</h3><small>${[...new Set(qs.map(([q]) => q.t))].map(esc).join(" + ")}</small><ol>${l.slice(0,5).map(e => `<li class="${e[1] === l[0][1] ? "top" : ""}"><span>${l.findIndex(x => x[1] === e[1]) + 1}. ${esc(name(e[0]))}</span><b>${pl(e[1],"pt")}</b></li>`).join("")}</ol>${qs.map(([q,x]) => `<p><span>${esc(q.x)}</span><b>${esc(winners(x).join(", "))}</b></p>`).join("")}</section>`;
   };
 
@@ -2574,10 +2651,15 @@ async function host(g){
         + foot(!n ? "Classement final" : n.r !== q.r ? "Classement général" : "Question suivante", `<button class="alt" id="redo">Refaire voter</button>`);
     } else if (g.phase === "ranking") {
       h = `<main><p class="sub">Après la manche ${roundsUsed.indexOf(q.r)+1}</p><h1 style="font-size:clamp(28px,4vw,68px)">Classement général</h1>${bars(totals(), "pt")}</main>` + foot("Manche suivante");
+    } else if (g.phase === "wheel") {
+      const ws = wheels(), c = ws[g.w], sp = g.spins[c];
+      if (c === undefined) h = `<main><h1>Les gages</h1><div class="recap">${ws.map(c => g.spins[c]).map((v,k) => v ? `<div><div><p class="sub">${CATS[ws[k]]}</p><h2>${esc(v.who.map(name).join(" et "))}</h2></div><div class="gage">${esc(v.t)}</div></div>` : "").join("")}</div></main>` + foot("", `<button class="alt" id="back">Revoir le palmarès</button><button class="alt" id="quit">Nouvelle partie</button>`);
+      else h = `<main><div class="wheel">${disc(c)}<div class="side"><p class="sub">${CATS[c]}</p><h1>${esc(firsts(c).map(name).join(" et "))}</h1>${sp ? `<div class="gage" role="status">${esc(sp.t)}</div><button class="alt" id="again">Relancer la roue</button>` : `<button id="spin" style="font-size:clamp(22px,2.4vw,40px);padding:18px 40px">Tourner la roue</button>`}</div></div></main>`
+        + foot(sp ? g.w + 1 < ws.length ? "Roue suivante" : "Tous les gages" : "", `<button class="alt" id="back">Revoir le palmarès</button>`);
     } else {
       const t = totals(), w = t.length ? t.filter(e => e[1] === t[0][1]).map(e => name(e[0])) : [];
       h = `<main style="justify-content:flex-start"><p class="sub">${w.length > 1 ? "Les grands gagnants 2026" : "Le grand gagnant 2026"}</p><h1>${esc(w.join(" et "))}</h1>${bars(t, "pt")}<h2 style="font-size:clamp(24px,2.6vw,42px)">Le palmarès par catégorie</h2><div class="cats">${CATS.map(cat).join("")}</div></main>`
-        + foot("", `<button class="alt" id="quit">Nouvelle partie</button>`);
+        + foot(wheels().length ? "Les roues des gages" : "", `<button class="alt" id="quit">Nouvelle partie</button>`);
     }
     app.innerHTML = `<div class="tv">${h}</div>`;
     const on = (id, f) => { const b = $("#"+id); if (b) b.onclick = f; };
@@ -2585,6 +2667,8 @@ async function host(g){
     on("full", () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
     on("more", () => { g.end = Math.max(g.end, Date.now()) + 30000; save(); live(); });
     on("redo", () => ask(g.q));
+    on("spin", () => spin(wheels()[g.w])); on("back", () => { if (!spinning) go("final"); });
+    on("again", () => { delete g.spins[wheels()[g.w]]; save(); draw(); });
     on("copy", async () => { try { await navigator.clipboard.writeText(url); $("#copy").textContent = "Lien copié"; } catch {} });
     live();
     scrollTo(0,0);
@@ -2608,7 +2692,7 @@ async function host(g){
     if (typeof m.id !== "string" || typeof m.n !== "string" || m.id.length > 40 || (g.out || []).includes(m.id)) return;
     let ch = false, p = g.players.find(p => p.id === m.id);
     if (!p) {
-      if (g.players.length >= 40 || g.phase === "final") return;
+      if (g.players.length >= 40 || g.phase === "final" || g.phase === "wheel") return;
       const b = m.n.trim().slice(0,18) || "Anonyme"; let n = b, i = 2;
       while (g.players.some(p => p.n.toLowerCase() === n.toLowerCase())) n = b + " " + i++;
       g.players.push(p = {id:m.id, n}); ch = true;
@@ -2638,7 +2722,7 @@ async function player(room, key){
 
   function draw(force){
     const voted = s && s.v.includes(me.id) && sent && sent.q === s.q && !edit;
-    const k = !me.n ? "nom" : JSON.stringify([1, s && [s.ph, s.q, s.pl, s.res, s.need, s.x], inGame(), voted]);
+    const k = !me.n ? "nom" : JSON.stringify([1, s && [s.ph, s.q, s.pl, s.res, s.need, s.x, s.w], inGame(), voted]);
     if (k === sig && !force) return; sig = k;
     if (!me.n) {
       app.innerHTML = `<form class="ph"><div class="mid"><h1>Les Awards 2026</h1><label>Ton prénom<input id="name" maxlength="18" autocomplete="given-name" required style="margin-top:6px"></label><button>Rejoindre</button><p>Tes votes sont anonymes sur l'écran.</p></div></form>`;
@@ -2663,6 +2747,10 @@ async function player(room, key){
       $(".pick").onclick = e => { const b = e.target.closest("button"); if (!b) return; const id = b.dataset.id, i = picks.indexOf(id); if (i >= 0) picks.splice(i,1); else if (picks.length < s.need) picks.push(id); paint(); };
       $("#ok").onclick = () => { sent = {q:s.q, v:[...picks]}; edit = false; $("#ok").disabled = true; $("#ok").textContent = "Envoi…"; up(); if (s.v.includes(me.id)) draw(); };
       paint(); tick(); return;
+    }
+    if (s.ph === "wheel") {
+      const mine = (s.w || []).filter(w => w[0].includes(me.id));
+      app.innerHTML = mine.length ? `<div class="ph"><div class="mid"><h1>${mine.length > 1 ? "Tes gages" : "Ton gage"}</h1>${mine.map(w => `<div><p>${esc(w[1])}</p><div class="gage" style="font-size:26px">${esc(w[2])}</div></div>`).join("")}</div></div>` : mid("Les roues tournent…", "Regarde la télé."); return;
     }
     const pos = (s.res || []).findIndex(r => r[0] === me.id), pt = pos < 0 ? 0 : s.res[pos][1], rk = pos < 0 ? 0 : s.res.findIndex(r => r[1] === pt) + 1;
     const ord = rk === 1 ? "1er" : rk + "e";
